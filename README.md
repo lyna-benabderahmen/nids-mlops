@@ -1,0 +1,87 @@
+# Network Intrusion Detection with MLOps
+
+This course project classifies labeled network-flow records as **BENIGN** or a specific attack category. The three-slide introduction is in `Network_Intrusion_Detection.pptx`. The dashboard uses offline flow features and serves predictions on supplied records.
+
+## 1. Set up the project
+
+Use Python 3.12 and Git. From the project directory in PowerShell:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+If Git asks for an identity, configure `user.name` and `user.email` for this repository. Git controls code, configuration and metadata. DVC controls CSV contents.
+
+## 2. Restore or prepare the base dataset
+
+If this copy already includes Git tags and the accompanying `dvc-storage` directory, put that directory beside `nids-mlops` and run `dvc pull`. The app automatically reads the original dataset from `v1.0` and leaves its content intact when saving a new version.
+
+For a fresh setup, get **MachineLearningCSV.zip** from the [Canadian Institute for Cybersecurity](https://www.unb.ca/cic/datasets/ids-2017.html). Extract the eight CSVs to a single folder, then run:
+
+```powershell
+python -m src.data.make_dataset "path/to/MachineLearningCVE"
+python -m src.versioning.init_dataset
+dvc repro
+```
+
+The sampler keeps a deterministic subset across the daily files so the classroom app stays responsive and rare classes are represented. The reported model scores describe held-out rows from this subset. For an independent test of generalization, use a separate capture.
+
+`dvc repro` runs the two YAML stages and updates `dvc.lock`. They create `data/processed/train_dataset.csv`, `train.csv` and `test.csv`. The app's evaluation separately fits its preprocessing on training rows to avoid leakage. Run the DVC pipeline with the original input to reproduce the classroom preprocessing, or run it on the current tagged input to process that version.
+
+## 3. Use the Streamlit dashboard
+
+```powershell
+python -m streamlit run app/app.py
+```
+
+Use Case 1 can also be launched with `python -m streamlit run app.py`.
+
+1. **Data before cleaning** shows shape, sample rows, dtypes, null counts and infinite cells. Upload a CSV with a `Label` column to explore another dataset.
+2. **Visualise** shows a distribution, correlation heatmap, bar comparison and trend by file row block, with explanations below the charts.
+3. **Cleaning & versioning** has target encoding, imputation, column selection and test split controls. Inspect the live row count, missing rate, class baseline and test count.
+4. **Before vs After** compares summary metrics and identical histogram axes. Download the cleaned CSV without saving a version.
+5. **Model & Predict** trains Decision Tree, Logistic Regression or Random Forest. Compare accuracy, macro F1, a majority-class baseline, per-class metrics and the confusion matrix. Upload a flow CSV with the same selected feature columns to predict labels.
+6. **Version history** opens any saved dataset tag and displays its recorded parameters and CSV preview.
+
+## 4. Save the three versions from Streamlit
+
+Use the tracked base dataset and keep the default feature selection for this demonstration.
+
+| Tag | Target encoding | Missing values | Test fraction |
+| --- | --- | --- | --- |
+| v1.1 | ordinal | median | 0.20 |
+| v1.2 | binary | mean | 0.30 |
+| v1.3 | ordinal | zero | 0.20 |
+
+For each row, choose the settings, enter the tag and a descriptive commit message, then click **Save as new version**. The app writes the CSV to DVC and pushes it to the configured data remote. It commits the pointer and JSON parameter record in Git and adds an annotated tag. In a fresh copy without a Git identity, configure one before saving. To publish later, push your Git branch and tags to your authorized Git remote separately.
+
+## 5. View experiments and serve predictions
+
+After training one or more models, open MLflow at `http://127.0.0.1:5000`:
+
+```powershell
+mlflow ui --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1
+```
+
+Open the **CIC-IDS2017** experiment. Each run logs parameters, source, metrics, model, feature schema, per-class report and confusion matrix. Compare runs from the same input and split.
+
+Start the local prediction API after training:
+
+```powershell
+python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/docs`. Send a `POST /predict` body with `rows` containing feature dictionaries. Results include the predicted class, confidence and MLflow run ID. `GET /health` reports whether the trained model file is available.
+
+## Data versioning lab questions
+
+1. **What does dvc init create?** It creates `.dvc/` with Git-tracked project configuration and ignore rules, plus `.dvcignore`. Commit them so a fresh checkout uses the same DVC setup. Cache and machine-specific configuration are ignored.
+2. **What is in dataset.csv.dvc?** The output path, content hash and size. Git ignores the CSV because the pointer represents it and DVC manages the bytes.
+3. **Where do the bytes live?** For an MD5-tracked file they are stored under `.dvc/cache/files/md5/<first-two>/<rest>` locally and `files/md5/<first-two>/<rest>` in the configured remote.
+4. **Why use both Git and DVC?** Git stores text code and metadata with reviewable diffs and tags. DVC uses content-addressed storage to retrieve the dataset bytes corresponding to those tags.
+
+## Dataset citation
+
+Iman Sharafaldin, Arash Habibi Lashkari, and Ali A. Ghorbani. “Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization.” ICISSP, 2018. [CIC-IDS2017 dataset and citation](https://www.unb.ca/cic/datasets/ids-2017.html).

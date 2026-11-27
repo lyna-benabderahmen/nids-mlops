@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+data/raw/
+data/processed/
+data/dataset.previous
+mlflow.db*
+mlartifacts/
+mlruns/
+models/
+demo-data/

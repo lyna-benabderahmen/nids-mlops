@@ -1,0 +1,19 @@
+data:
+  raw_dir: data/raw
+  raw_file: data/dataset.csv
+  processed_dir: data/processed
+  sample_size: 60000
+  random_state: 42
+  label_column: Label
+preprocess:
+  drop_duplicates: true
+  clip_infinite: true
+  drop_constant: true
+  missing: median
+  encoding: ordinal
+split:
+  test_size: 0.2
+  random_state: 42
+  stratify: true
+model:
+  max_depth: 12

@@ -1,0 +1,11 @@
+{
+  "tag": "v1.0",
+  "message": "Initial labeled flow dataset",
+  "rows": 61623,
+  "columns": 79,
+  "params": {
+    "source": "CIC-IDS2017",
+    "sampler": "src/data/make_dataset.py",
+    "config": "params.yaml"
+  }
+}

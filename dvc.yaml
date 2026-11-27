@@ -1,0 +1,29 @@
+stages:
+  preprocess:
+    cmd: python -m src.data.preprocess
+    deps:
+      - src/data/preprocess.py
+      - data/dataset.csv
+    params:
+      - data
+      - preprocess
+      - config.yaml: [preprocess]
+    outs:
+      - data/processed/train_dataset.csv
+  split:
+    cmd: python -m src.data.split
+    deps:
+      - src/data/preprocess.py
+      - src/data/split.py
+      - data/processed/train_dataset.csv
+    params:
+      - data
+      - split
+      - config.yaml: [split]
+    outs:
+      - data/processed/train.csv
+      - data/processed/test.csv
+    metrics:
+      - data/processed/metrics.json:
+          cache: false
+
