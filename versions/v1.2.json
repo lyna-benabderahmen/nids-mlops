@@ -1,0 +1,21 @@
+{
+  "tag": "v1.2",
+  "message": "mean imputation and binary encoding",
+  "rows": 59610,
+  "columns": 72,
+  "params": {
+    "encoding": "binary",
+    "missing": "mean",
+    "drop_constant": true,
+    "columns": null,
+    "neighbors": 5,
+    "scaling": "none",
+    "outliers": "none",
+    "cutoff": 3.0,
+    "test_size": 0.3,
+    "seed": 42,
+    "stratify": true,
+    "source": "v1.0"
+  },
+  "created": "2026-11-27T13:21:08.352854+00:00"
+}
