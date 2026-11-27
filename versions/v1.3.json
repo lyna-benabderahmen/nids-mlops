@@ -1,0 +1,21 @@
+{
+  "tag": "v1.3",
+  "message": "zero imputation and ordinal encoding",
+  "rows": 59610,
+  "columns": 72,
+  "params": {
+    "encoding": "ordinal",
+    "missing": "zero",
+    "drop_constant": true,
+    "columns": null,
+    "neighbors": 5,
+    "scaling": "none",
+    "outliers": "none",
+    "cutoff": 3.0,
+    "test_size": 0.2,
+    "seed": 42,
+    "stratify": true,
+    "source": "v1.0"
+  },
+  "created": "2026-11-27T13:21:12.749898+00:00"
+}
