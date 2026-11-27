@@ -10,6 +10,9 @@ Use Python 3.12 and Git. From the project directory in PowerShell:
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+$env:DVC_SITE_CACHE_DIR = Join-Path (Get-Location) ".dvc/site-cache"
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
 ```
 
 If Git asks for an identity, configure `user.name` and `user.email` for this repository. Git controls code, configuration and metadata. DVC controls CSV contents.
@@ -44,6 +47,7 @@ Use Case 1 can also be launched with `python -m streamlit run app.py`.
 4. **Before vs After** compares summary metrics and identical histogram axes. Download the cleaned CSV without saving a version.
 5. **Model & Predict** trains Decision Tree, Logistic Regression or Random Forest. Compare accuracy, macro F1, a majority-class baseline, per-class metrics and the confusion matrix. Upload a flow CSV with the same selected feature columns to predict labels.
 6. **Version history** opens any saved dataset tag and displays its recorded parameters and CSV preview.
+7. **DVC pipeline** previews the sidebar selections as YAML, saves them to `config.yaml` on explicit run, and displays reproduction output, parameter diffs and row-quality metrics.
 
 ## 4. Save the three versions from Streamlit
 
@@ -75,6 +79,16 @@ python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
 
 Open `http://127.0.0.1:8000/docs`. Send a `POST /predict` body with `rows` containing feature dictionaries. Results include the predicted class, confidence and MLflow run ID. `GET /health` reports whether the trained model file is available.
 
+## How the course materials map to this project
+
+| Course material | Project evidence |
+| --- | --- |
+| Case Study 1, slides 6–7 | The three-slide NIDS introduction |
+| Case Study 1, slides 25–27 and EDA lecture | Streamlit exploration, live preprocessing, before/after, export and baseline predictions |
+| Case Study 2 and Data Versioning lecture | YAML configuration, modular scripts, external DVC storage, reproducible stages and lockfile |
+| Case Study 3, tasks 0–3 | Git and DVC setup, v1.0 pointer, automatic Streamlit versioning and history, v1.1–v1.3 |
+| MLflow lecture and end-to-end MLOps objective | Comparable logged runs, evaluation artifacts, saved models and local prediction API |
+
 ## Data versioning lab questions
 
 1. **What does dvc init create?** It creates `.dvc/` with Git-tracked project configuration and ignore rules, plus `.dvcignore`. Commit them so a fresh checkout uses the same DVC setup. Cache and machine-specific configuration are ignored.
@@ -85,3 +99,4 @@ Open `http://127.0.0.1:8000/docs`. Send a `POST /predict` body with `rows` conta
 ## Dataset citation
 
 Iman Sharafaldin, Arash Habibi Lashkari, and Ali A. Ghorbani. “Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization.” ICISSP, 2018. [CIC-IDS2017 dataset and citation](https://www.unb.ca/cic/datasets/ids-2017.html).
+

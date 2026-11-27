@@ -25,17 +25,17 @@ def clean(df, drop_duplicates=True, clip_infinite=True):
     return (df.drop_duplicates() if drop_duplicates else df).reset_index(drop=True)
 
 
-def handle_missing(df, strategy="median"):
-    from sklearn.impute import KNNImputer
-
+def handle_missing(df, strategy="median", neighbors=5):
     df = df.copy()
     features = [c for c in df if c not in RESERVED]
     num = df[features].select_dtypes("number").columns
     if strategy == "drop":
         return df.dropna(subset=features)
     if strategy == "knn":
+        from sklearn.impute import KNNImputer
+
         if len(num):
-            df[num] = KNNImputer(n_neighbors=5, keep_empty_features=True).fit_transform(df[num])
+            df[num] = KNNImputer(n_neighbors=neighbors, keep_empty_features=True).fit_transform(df[num])
     elif strategy == "ffill":
         df[features] = df[features].ffill()
     elif strategy in {"mean", "median"}:
@@ -96,10 +96,41 @@ def add_split(df, test_size=0.2, seed=42, stratify=True):
     return df
 
 
+def outlier_mask(frame, method="none", cutoff=1.5):
+    if method == "none":
+        return pd.Series(False, index=frame.index)
+    features = frame.select_dtypes("number")
+    if method == "iqr":
+        low, high = features.quantile(.25), features.quantile(.75)
+        spread = (high - low).replace(0, np.nan)
+        floor, ceiling = low - cutoff * spread, high + cutoff * spread
+    elif method == "zscore":
+        center, spread = features.mean(), features.std().replace(0, np.nan)
+        floor, ceiling = center - cutoff * spread, center + cutoff * spread
+    else:
+        raise ValueError(f"Unknown outlier method: {method}")
+    return ((features < floor) | (features > ceiling)).any(axis=1)
+
+
+def scale_numeric(frame, method):
+    if method == "none" or frame.empty:
+        return frame
+    from sklearn.preprocessing import MinMaxScaler, StandardScaler
+
+    frame = frame.copy()
+    numeric = frame.select_dtypes("number").columns
+    if len(numeric):
+        scaler = StandardScaler() if method == "standard" else MinMaxScaler()
+        frame[numeric] = scaler.fit_transform(frame[numeric])
+    return frame
+
+
 def transform(df, cfg):
     df = clean(df, cfg.get("drop_duplicates", True), cfg.get("clip_infinite", True))
     df = select_columns(df, cfg.get("drop_constant", True), cfg.get("columns"))
-    df = handle_missing(df, cfg.get("missing", "median")).reset_index(drop=True)
+    df = handle_missing(df, cfg.get("missing", "median"), cfg.get("neighbors", 5))
+    df = df.loc[~outlier_mask(df, cfg.get("outliers", "none"), cfg.get("cutoff", 1.5))]
+    df = scale_numeric(df, cfg.get("scaling", "none")).reset_index(drop=True)
     df = encode(df, cfg.get("encoding", "ordinal"))
     return add_split(df, cfg.get("test_size", .2), cfg.get("seed", 42), cfg.get("stratify", True))
 
@@ -113,4 +144,6 @@ if __name__ == "__main__":
     output = root / data["processed_dir"] / "train_dataset.csv"
     output.parent.mkdir(parents=True, exist_ok=True)
     transform(raw, {**config["preprocess"], **overrides.get("preprocess", {}), "test_size": 0}).drop(columns="split").to_csv(output, index=False)
+
+
 

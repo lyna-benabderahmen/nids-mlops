@@ -13,10 +13,10 @@ from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from src.data.preprocess import LABEL, add_split, clean, select_columns
+from src.data.preprocess import LABEL, add_split, clean, outlier_mask, select_columns
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_URI = "sqlite:///" + (ROOT / "mlflow.db").as_posix()
@@ -36,6 +36,7 @@ def train(raw, cfg, model_name, max_depth, source):
     frame = add_split(frame, cfg["test_size"], cfg["seed"], cfg["stratify"])
     train_data = frame.loc[frame.split.eq("train")].drop(columns="split")
     test_data = frame.loc[frame.split.eq("test")].drop(columns="split")
+    train_data = train_data.loc[~outlier_mask(train_data, cfg.get("outliers", "none"), cfg.get("cutoff", 1.5))]
     if test_data.empty or train_data[LABEL].nunique() < 2:
         raise ValueError("Training needs two training classes and a nonempty test split.")
     train_data = select_columns(train_data, cfg["drop_constant"])
@@ -48,11 +49,14 @@ def train(raw, cfg, model_name, max_depth, source):
     # Forward fill is order-dependent. For independent inference rows, fit a
     # most-frequent fallback on training data rather than using adjacent test rows.
     strategy = method if method in {"mean", "median"} else "most_frequent"
-    imputer = (KNNImputer(keep_empty_features=True) if method == "knn"
+    imputer = (KNNImputer(n_neighbors=cfg.get("neighbors", 5), keep_empty_features=True) if method == "knn"
                else SimpleImputer(strategy="constant", fill_value=0) if method == "zero"
                else SimpleImputer(strategy=strategy, keep_empty_features=True))
+    scaler = {"standard": StandardScaler(), "min-max": MinMaxScaler()}.get(cfg.get("scaling"))
+    if scaler is None:
+        scaler = StandardScaler() if model_name == "Logistic Regression" else "passthrough"
     prep = ColumnTransformer([
-        ("numeric", Pipeline([("impute", imputer), ("scale", StandardScaler())]), numeric),
+        ("numeric", Pipeline([("impute", imputer), ("scale", scaler)]), numeric),
         ("categorical", Pipeline([("impute", SimpleImputer(strategy="most_frequent", keep_empty_features=True)),
                                   ("encode", OneHotEncoder(handle_unknown="ignore"))]), categorical),
     ])
@@ -85,7 +89,9 @@ def train(raw, cfg, model_name, max_depth, source):
                            "data_hash": digest, "train_rows": len(x_train), "test_rows": len(x_test),
                            "missing": method, "numeric_model_imputation": type(imputer).__name__,
                            "seed": cfg["seed"], "test_size": cfg["test_size"], "encoding": cfg["encoding"],
-                           "stratify": cfg["stratify"], "drop_constant": cfg["drop_constant"]})
+                           "stratify": cfg["stratify"], "drop_constant": cfg["drop_constant"],
+                           "scaling": type(scaler).__name__ if scaler != "passthrough" else scaler,
+                           "outlier_filter": cfg.get("outliers", "none"), "outlier_cutoff": cfg.get("cutoff", 1.5)})
         mlflow.log_metrics(metrics)
         mlflow.log_dict({"columns": x_train.columns.tolist(), "categorical": categorical}, "schema.json")
         mlflow.log_text(report.to_csv(), "classification_report.csv")
@@ -102,7 +108,7 @@ def train(raw, cfg, model_name, max_depth, source):
 
         signature = infer_signature(x_train.head(5), model.predict(x_train.head(5)))
         mlflow.sklearn.log_model(model, name="model", signature=signature,
-                                pip_requirements=["scikit-learn==1.9.1", "pandas==2.3.3", "numpy==2.5.5"])
+                                pip_requirements=["scikit-learn==1.7.2", "pandas==2.3.3", "numpy==2.3.5"])
         run_id = run.info.run_id
     MODEL_PATH.parent.mkdir(exist_ok=True)
     temporary = MODEL_PATH.with_suffix(".tmp")
@@ -124,4 +130,6 @@ def predict(frame):
         frame[col] = pd.to_numeric(frame[col], errors="raise")
     return pd.DataFrame({"prediction": bundle["model"].predict(frame),
                          "confidence": bundle["model"].predict_proba(frame).max(axis=1)}), bundle["run_id"]
+
+
 

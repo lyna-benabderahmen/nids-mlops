@@ -140,14 +140,23 @@ with edit:
         drop_constant = st.checkbox("Drop constant columns", value=config["preprocess"]["drop_constant"])
         keep = st.multiselect("Features to keep (empty keeps all)", [col for col in base if col != LABEL])
         test_size = st.slider("Test fraction", .05, .50, config["split"]["test_size"], .05)
+        with st.expander("Scaling and outliers"):
+            neighbors = st.number_input("KNN neighbors", 1, 20, 5, disabled=missing != "knn")
+            scaling = st.selectbox("Scale cleaned numeric features", ["none", "standard", "min-max"])
+            outliers = st.selectbox("Outlier filter", ["none", "iqr", "zscore"])
+            cutoff = st.number_input("Outlier cutoff", .5, 10.0, 1.5 if outliers == "iqr" else 3.0,
+                                     .5, disabled=outliers == "none", key=f"outlier-cutoff-{outliers}")
 
     cfg = dict(encoding=encoding, missing=missing, drop_constant=drop_constant, columns=keep or None,
+               neighbors=neighbors, scaling=scaling, outliers=outliers, cutoff=cutoff,
                test_size=test_size, seed=config["split"]["random_state"], stratify=config["split"]["stratify"])
     try:
         cleaned = apply_options(base, cfg)
     except ValueError as exc:
         st.error(str(exc))
         st.stop()
+    if cleaned.empty:
+        st.warning("The selected transformations removed every row.")
     a, b, c, d = st.columns(4)
     a.metric("Rows", len(cleaned), len(cleaned) - len(base))
     b.metric("Missing rate", f"{invalid_rate(cleaned):.2%}")
@@ -159,7 +168,7 @@ with edit:
     highest = max((int(item["tag"].split(".")[1]) for item in versions if item["tag"].startswith("v1.")), default=0)
     tag = st.text_input("Version tag", value=f"v1.{highest + 1}", key=f"tag-{highest}")
     message = st.text_input("Commit message", value="Save cleaned flow dataset")
-    if st.button("Save as new version", disabled=not any(item["tag"] == "v1.0" for item in versions)):
+    if st.button("Save as new version", disabled=cleaned.empty or not any(item["tag"] == "v1.0" for item in versions)):
         try:
             record = version_data(cleaned, tag.strip(), message.strip(), {**cfg, "source": source})
             versions = list_versions()
@@ -245,7 +254,8 @@ with pipeline_tab:
     st.write("Run the DVC stages on the current tracked CSV. The controls in the sidebar preview changes in memory.")
     pipeline_config = {
         "preprocess": {**config["preprocess"], "encoding": encoding, "missing": missing,
-                       "drop_constant": drop_constant, "columns": keep or None},
+                       "drop_constant": drop_constant, "columns": keep or None,
+                       "neighbors": neighbors, "scaling": scaling, "outliers": outliers, "cutoff": cutoff},
         "split": {**config["split"], "test_size": test_size},
     }
     yaml_preview = yaml.safe_dump(pipeline_config, sort_keys=False)
@@ -268,4 +278,5 @@ with pipeline_tab:
             st.code(result.stdout.strip() or "Command completed.")
         except (OSError, RuntimeError) as exc:
             st.error(str(exc))
+
 

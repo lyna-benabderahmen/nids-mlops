@@ -1,0 +1,78 @@
+schema: '2.0'
+stages:
+  preprocess:
+    cmd: python -m src.data.preprocess
+    deps:
+    - path: data/dataset.csv
+      hash: md5
+      md5: b9b1b54ca910855b87f8b8252793f8a2
+      size: 21042354
+    - path: src/data/preprocess.py
+      hash: md5
+      md5: f0343a52ac8b207ecf5ddef5f14970bd
+      size: 6112
+    params:
+      params.yaml:
+        data:
+          raw_dir: data/raw
+          raw_file: data/dataset.csv
+          processed_dir: data/processed
+          sample_size: 60000
+          random_state: 42
+          label_column: Label
+        preprocess:
+          drop_duplicates: true
+          clip_infinite: true
+          drop_constant: true
+          missing: median
+          encoding: ordinal
+      config.yaml:
+        preprocess: {}
+    outs:
+    - path: data/processed/train_dataset.csv
+      hash: md5
+      md5: 4df7ff6ad940e03c66c3f2366be5d2d2
+      size: 19516325
+  split:
+    cmd: python -m src.data.split
+    deps:
+    - path: data/processed/train_dataset.csv
+      hash: md5
+      md5: 4df7ff6ad940e03c66c3f2366be5d2d2
+      size: 19516325
+    - path: src/data/preprocess.py
+      hash: md5
+      md5: f0343a52ac8b207ecf5ddef5f14970bd
+      size: 6112
+    - path: src/data/split.py
+      hash: md5
+      md5: 109a59d6134a91ee75e63733a49e7e6d
+      size: 1110
+    params:
+      params.yaml:
+        data:
+          raw_dir: data/raw
+          raw_file: data/dataset.csv
+          processed_dir: data/processed
+          sample_size: 60000
+          random_state: 42
+          label_column: Label
+        split:
+          test_size: 0.2
+          random_state: 42
+          stratify: true
+      config.yaml:
+        split: {}
+    outs:
+    - path: data/processed/metrics.json
+      hash: md5
+      md5: 033eb5f18f8fbb8727ed0421713ac766
+      size: 93
+    - path: data/processed/test.csv
+      hash: md5
+      md5: ed69b703bb32a0f6bd79837864b21ab4
+      size: 3906335
+    - path: data/processed/train.csv
+      hash: md5
+      md5: d12828c94d867fe09face194587feceb
+      size: 15611144
