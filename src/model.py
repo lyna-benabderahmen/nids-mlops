@@ -1,6 +1,7 @@
 """Train and log intrusion classifiers using a held-out split."""
 import hashlib
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import joblib
 import mlflow
@@ -106,15 +107,25 @@ def train(raw, cfg, model_name, max_depth, source):
         mlflow.log_figure(fig, "confusion_matrix.png")
         from mlflow.models import infer_signature
 
-        signature = infer_signature(x_train.head(5), model.predict(x_train.head(5)))
+        example = x_train.head(5).astype(dict.fromkeys(numeric, "float64"))
+        signature = infer_signature(example, model.predict(example))
+        # The allowlist applies only to estimators fitted in this function.
+        trusted_types = ["numpy.dtype"]
+        if model_name in {"Decision Tree", "Random Forest"}:
+            trusted_types.append("sklearn.tree._tree.Tree")
         mlflow.sklearn.log_model(model, name="model", signature=signature,
-                                pip_requirements=["scikit-learn==1.7.2", "pandas==2.3.3", "numpy==2.3.5"])
+                                skops_trusted_types=trusted_types,
+                                pip_requirements=["scikit-learn==1.7.2", "pandas==2.3.3", "numpy==2.3.5", "scipy==1.16.3"])
         run_id = run.info.run_id
     MODEL_PATH.parent.mkdir(exist_ok=True)
-    temporary = MODEL_PATH.with_suffix(".tmp")
-    joblib.dump({"model": model, "columns": x_train.columns.tolist(), "numeric": numeric,
-                 "run_id": run_id, "source": source}, temporary)
-    temporary.replace(MODEL_PATH)
+    with NamedTemporaryFile(dir=MODEL_PATH.parent, suffix=".tmp", delete=False) as file:
+        temporary = Path(file.name)
+    try:
+        joblib.dump({"model": model, "columns": x_train.columns.tolist(), "numeric": numeric,
+                     "run_id": run_id, "source": source}, temporary)
+        temporary.replace(MODEL_PATH)
+    finally:
+        temporary.unlink(missing_ok=True)
     return metrics, report, matrix, run_id
 
 
@@ -125,11 +136,8 @@ def predict(frame):
     missing = set(bundle["columns"]) - set(frame.columns)
     if missing:
         raise ValueError(f"Missing model features: {', '.join(sorted(missing))}")
-    frame = frame[bundle["columns"]].replace([np.inf, -np.inf], np.nan)
+    frame = frame[bundle["columns"]].copy()
     for col in bundle["numeric"]:
-        frame[col] = pd.to_numeric(frame[col], errors="raise")
+        frame[col] = pd.to_numeric(frame[col], errors="raise").replace([np.inf, -np.inf], np.nan)
     return pd.DataFrame({"prediction": bundle["model"].predict(frame),
                          "confidence": bundle["model"].predict_proba(frame).max(axis=1)}), bundle["run_id"]
-
-
-
