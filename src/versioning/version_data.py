@@ -79,16 +79,25 @@ def _record_version(df, tag, message, params):
     return record
 
 
+def version_ref(tag):
+    course_ref = f"refs/tags/course/{tag}"
+    exists = run(["git", "show-ref", "--verify", "--quiet", course_ref], check=False)
+    return f"course/{tag}" if exists.returncode == 0 else tag
+
+
 def list_versions():
-    result = run(["git", "tag", "-l", "v*", "--sort=version:refname"], check=False)
+    result = run(["git", "tag", "-l", "v*", "course/v*", "--sort=version:refname"], check=False)
     records = []
-    for tag in result.stdout.splitlines():
+    tags = {ref.removeprefix("course/") for ref in result.stdout.splitlines()}
+    for tag in sorted((tag for tag in tags if TAG.fullmatch(tag)),
+                      key=lambda tag: tuple(map(int, tag[1:].split(".")))):
+        ref = version_ref(tag)
         if not TAG.fullmatch(tag):
             continue
-        pointer = run(["git", "cat-file", "-e", f"{tag}:data/dataset.csv.dvc"], check=False)
+        pointer = run(["git", "cat-file", "-e", f"{ref}:data/dataset.csv.dvc"], check=False)
         if pointer.returncode:
             continue
-        result = run(["git", "show", f"{tag}:versions/{tag}.json"], check=False)
+        result = run(["git", "show", f"{ref}:versions/{tag}.json"], check=False)
         records.append(json.loads(result.stdout) if not result.returncode
                        else {"tag": tag, "message": "Initial dataset", "params": {}})
     return records
@@ -99,7 +108,7 @@ def load_version(tag):
         raise ValueError("Invalid dataset tag.")
     with TemporaryDirectory() as tmp:
         output = Path(tmp) / "dataset.csv"
-        command = ["dvc", "get", ".", "data/dataset.csv", "--rev", tag, "-o", str(output)]
+        command = ["dvc", "get", ".", "data/dataset.csv", "--rev", version_ref(tag), "-o", str(output)]
         local = run([*command, "--remote", "localremote"], check=False)
         if local.returncode:
             # Tags created before Azure was configured need the current remote definition.
