@@ -1,4 +1,7 @@
 [core]
-    remote = localremote
+    remote = storagelyna
 ['remote "localremote"']
     url = ../../dvc-storage
+['remote "storagelyna"']
+    url = azure://mailcheck/tabdata
+    account_name = storagelyna

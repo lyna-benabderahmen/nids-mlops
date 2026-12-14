@@ -125,3 +125,22 @@ The majority-class baseline scored 79.53% accuracy. Macro F1 gives each attack a
 ## Dataset citation
 
 Iman Sharafaldin, Arash Habibi Lashkari, and Ali A. Ghorbani. “Toward Generating a New Intrusion Detection Dataset and Intrusion Traffic Characterization.” ICISSP, 2018. [CIC-IDS2017 dataset and citation](https://www.unb.ca/cic/datasets/ids-2017.html).
+
+## Azure and GitHub Actions lab
+
+The Azure DVC remote uses storage account `storagelyna`, container `mailcheck`, and prefix `tabdata`. Sign in with Azure CLI for local use. If your class setup uses a SAS, keep it in the ignored `.dvc/config.local`. Local push needs permission to list, read and write blobs. The GitHub runner needs only list and read.
+
+Upload the DVC objects before publishing the matching Git commit.
+
+```powershell
+dvc push -r storagelyna
+git push
+```
+
+Store the Azure credential in the repository's Actions secret named `AZURE_STORAGE_CONNECTION_STRING`. The runner starts with a fresh checkout and uses that secret because the ignored `.dvc/config.local` only exists on your computer. A read-only container SAS can be supplied as an Azure Blob connection string. Keep the credential in the GitHub secret.
+
+In Actions, open **Train NIDS** and inspect **Restore exact dataset from Azure** and **Train and report accuracy**. The training step reports the version, DVC MD5, accuracy and macro F1. A source or data-pointer change triggers a push run. A README-only push is filtered out. Users with write access can select **Run workflow** once the workflow exists on the default branch. The schedule is 02:00 Africa/Tunis.
+
+For the missing-object exercise, use a disposable branch with a new dataset pointer and omit `dvc push` once. Confirm the restore step fails, upload that object, then rerun. Keep that exercise separate from the working branch.
+
+[Course Azure video](https://www.youtube.com/watch?v=CEifjClH9yI) · [DVC Azure setup](https://doc.dvc.org/user-guide/data-management/remote-storage/azure-blob-storage) · [GitHub Actions triggers](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)

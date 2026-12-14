@@ -99,6 +99,10 @@ def load_version(tag):
         raise ValueError("Invalid dataset tag.")
     with TemporaryDirectory() as tmp:
         output = Path(tmp) / "dataset.csv"
-        run(["dvc", "get", ".", "data/dataset.csv", "--rev", tag, "-o", str(output)])
+        command = ["dvc", "get", ".", "data/dataset.csv", "--rev", tag, "-o", str(output)]
+        local = run([*command, "--remote", "localremote"], check=False)
+        if local.returncode:
+            # Tags created before Azure was configured need the current remote definition.
+            run([*command, "--force", "--config", str(ROOT / ".dvc" / "config"),
+                 "--remote", "storagelyna"])
         return pd.read_csv(output)
-

@@ -1,0 +1,44 @@
+name: Train NIDS
+
+on:
+  push:
+    paths:
+      - data/dataset.csv.dvc
+      - train_one_model.py
+      - src/data/preprocess.py
+      - requirements.txt
+      - .dvc/config
+      - .github/workflows/train.yml
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'
+      timezone: Africa/Tunis
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DVC_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install training and Azure dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Restore exact dataset from Azure
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+        run: |
+          if [ -z "$AZURE_STORAGE_CONNECTION_STRING" ]; then
+            echo "::error::Set the AZURE_STORAGE_CONNECTION_STRING repository secret."
+            exit 1
+          fi
+          python -m dvc pull -r storagelyna data/dataset.csv.dvc
+      - name: Train and report accuracy
+        run: python train_one_model.py

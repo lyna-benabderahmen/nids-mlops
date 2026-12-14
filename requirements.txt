@@ -3,7 +3,7 @@ pandas==2.3.3
 numpy==2.3.5
 scikit-learn==1.7.2
 PyYAML==6.0.4
-dvc==3.67.1
+dvc[azure]==3.67.1
 mlflow==3.18.0
 seaborn==0.13.2
 fastapi==0.165.0
