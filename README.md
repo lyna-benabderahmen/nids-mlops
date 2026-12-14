@@ -137,7 +137,7 @@ dvc push -r storagelyna
 git push
 ```
 
-Store the Azure credential in the repository's Actions secret named `AZURE_STORAGE_CONNECTION_STRING`. The runner starts with a fresh checkout and uses that secret because the ignored `.dvc/config.local` only exists on your computer. A read-only container SAS can be supplied as an Azure Blob connection string. Keep the credential in the GitHub secret.
+Store the Azure credential in the repository's Actions secret named `AZURE_STORAGE_CONNECTION_STRING`. The runner starts with a fresh checkout and uses that secret because the ignored `.dvc/config.local` only exists on your computer. A read-only container SAS can be supplied as an Azure Blob connection string. Keep the credential in the GitHub secret. Renew the read-and-list SAS before it expires so scheduled runs can continue pulling the data.
 
 In Actions, open **Train NIDS** and inspect **Restore exact dataset from Azure** and **Train and report accuracy**. The training step reports the version, DVC MD5, accuracy and macro F1. A source or data-pointer change triggers a push run. A README-only push is filtered out. Users with write access can select **Run workflow** once the workflow exists on the default branch. The schedule is 02:00 Africa/Tunis.
 
