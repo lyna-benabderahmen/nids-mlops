@@ -92,8 +92,6 @@ def list_versions():
     for tag in sorted((tag for tag in tags if TAG.fullmatch(tag)),
                       key=lambda tag: tuple(map(int, tag[1:].split(".")))):
         ref = version_ref(tag)
-        if not TAG.fullmatch(tag):
-            continue
         pointer = run(["git", "cat-file", "-e", f"{ref}:data/dataset.csv.dvc"], check=False)
         if pointer.returncode:
             continue
@@ -112,6 +110,9 @@ def load_version(tag):
         local = run([*command, "--remote", "localremote"], check=False)
         if local.returncode:
             # Tags created before Azure was configured need the current remote definition.
-            run([*command, "--force", "--config", str(ROOT / ".dvc" / "config"),
+            config = ROOT / ".dvc" / "config.local"
+            if not config.is_file():
+                config = ROOT / ".dvc" / "config"
+            run([*command, "--force", "--config", str(config),
                  "--remote", "storagelyna"])
         return pd.read_csv(output)
