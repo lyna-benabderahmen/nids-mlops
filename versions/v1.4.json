@@ -1,0 +1,10 @@
+{
+  "tag": "v1.4",
+  "rows": 1482,
+  "columns": 72,
+  "message": "Temporary CI missing-object exercise sample",
+  "params": {
+    "source": "v1.3",
+    "max_rows_per_label_and_split": 60
+  }
+}
