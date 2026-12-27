@@ -67,6 +67,27 @@ def retry_publish():
         return _publish(pending)
 
 
+def publish_saved(tag):
+    """Upload the selected snapshot without changing the working dataset."""
+    if not TAG.fullmatch(tag):
+        raise ValueError("Invalid dataset version.")
+    with dataset_lock() as pending:
+        ref = "refs/tags/" + version_ref(tag)
+        remote = run(["git", "ls-remote", "--refs", "origin", ref]).stdout.split()
+        if remote and remote[0] != run(["git", "rev-parse", ref]).stdout.strip():
+            raise RuntimeError("This GitHub tag already points to a different version.")
+        pointer = run(["git", "show", f"{ref}:data/dataset.csv.dvc"]).stdout
+        with TemporaryDirectory(dir=ROOT) as folder:
+            path = Path(folder) / "dataset.csv.dvc"
+            path.write_text(pointer, encoding="utf8")
+            run(["dvc", "push", "-r", "storagelyna", path.relative_to(ROOT).as_posix()])
+        if pending.exists() and pending.read_text(encoding="ascii") == tag:
+            _publish(pending)
+        elif not remote:
+            run(["git", "push", "origin", f"{ref}:{ref}"])
+        return bool(remote)
+
+
 def _publish(pending):
     tag = pending.read_text(encoding="ascii")
     if not TAG.fullmatch(tag):

@@ -15,7 +15,7 @@ import yaml
 
 from src.data.preprocess import LABEL, transform
 from src.model import MODEL_PATH, predict, train
-from src.versioning.version_data import DATA, pending_file, retry_publish, list_versions, load_version, run, version_data
+from src.versioning.version_data import DATA, publish_saved, pending_file, retry_publish, list_versions, load_version, run, version_data
 
 st.set_page_config(page_title="Network Intrusion Detection", layout="wide")
 config = yaml.safe_load((ROOT / "params.yaml").read_text(encoding="utf-8"))
@@ -40,7 +40,7 @@ def plot_hist(values, edges, y_max=None):
     y = alt.Y("rows:Q", title="Flows")
     if y_max:
         y = y.scale(domain=[0, y_max])
-    chart = alt.Chart(histogram(values, edges)).mark_bar().encode(
+    chart = alt.Chart(histogram(values, edges)).mark_bar(color="#07857b").encode(
         x=alt.X("from:Q", title=values.name, bin="binned",
                 scale=alt.Scale(domain=[float(edges[0]), float(edges[-1])])),
         x2="to:Q", y=y, tooltip=["from", "to", "rows"],
@@ -52,9 +52,33 @@ def invalid_rate(frame):
     return float(frame.isna().to_numpy().mean()) if frame.size else 0.0
 
 
-st.title("Network Intrusion Detection")
-uploaded = st.file_uploader("Upload labeled flow CSV", type="csv")
 versions = list_versions()
+st.html("""
+<style>
+.block-container {padding-top:3.8rem;max-width:1480px}
+[data-testid="stSidebar"] {border-right:1px solid #b4c9cc55}
+[data-testid="stMetric"] {border-bottom:2px solid #159c90;padding:8px 0}
+[data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;font-weight:600}
+.stTabs [role="tablist"] {gap:1.2rem;overflow-x:auto}
+.stTabs [role="tab"] {height:3.4rem;font-weight:600}
+.flowhead {background:#082a39;color:white;padding:26px 30px;border-radius:14px;
+display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
+.flowhead small {font:600 12px monospace;letter-spacing:2px;color:#67e3ce}
+.flowhead h1 {font:650 clamp(24px,3vw,42px) sans-serif;letter-spacing:-1px;color:white;padding:8px 0 0}
+</style>
+<div class="flowhead"><div><small>NIDS &nbsp; / &nbsp; NETWORK FLOW LAB</small>
+<h1>Network intrusion detection</h1></div>
+<svg width="220" height="66" viewBox="0 0 220 66" aria-hidden="true">
+<path stroke="#245363" d="M0 16H220M0 33H220M0 50H220"/>
+<path fill="none" stroke="#62e4ca" stroke-width="3" stroke-linejoin="round"
+d="M0 35H26L34 24L43 43L51 35H77L87 6L98 61L108 27L116 35H147L156 19L166 46L174 35H212"/>
+<circle cx="212" cy="35" r="5" fill="#62e4ca"/></svg></div>
+""")
+with st.sidebar:
+    st.subheader("Dataset source")
+    uploaded = st.file_uploader("Upload labeled flow CSV", type="csv")
+    st.page_link("https://github.com/lyna-benabderahmen/nids-mlops/actions", label="GitHub Actions", icon=":material/open_in_new:")
+    st.divider()
 try:
     if uploaded:
         content = uploaded.getvalue()
@@ -77,20 +101,23 @@ except (RuntimeError, ValueError, OSError) as exc:
     st.error(str(exc))
     st.stop()
 
-st.caption(f"Dataset source • {source}")
+st.sidebar.caption(f"Dataset source • {source}")
 safe = base.replace([np.inf, -np.inf], np.nan)
 numeric = safe.select_dtypes("number").drop(columns=LABEL, errors="ignore")
 raw, viz, edit, compare, model_tab, history, pipeline_tab = st.tabs([
-    "Data before cleaning", "Visualise", "Cleaning & versioning",
-    "Before vs After", "Model & Predict", "Version history", "DVC pipeline",
+    "Overview", "Explore", "Clean & save",
+    "Before vs After", "Model & Predict", "Versions & publish", "DVC pipeline",
 ])
 
 with raw:
-    a, b, c = st.columns(3)
+    a, b, c, d = st.columns(4)
+    d.metric("Saved versions", len(versions))
     a.metric("Rows", f"{len(base):,}")
     b.metric("Columns", len(base.columns))
     c.metric("Infinite cells", int((safe.isna() & base.notna()).sum().sum()))
-    st.dataframe(base.head(20))
+    st.subheader("Flow preview")
+    st.dataframe(base.head(20), hide_index=True, height=315)
+    st.subheader("Column quality")
     st.dataframe(pd.DataFrame({"Dtype": base.dtypes.astype(str), "Null count": base.isna().sum()}))
 
 with viz:
@@ -247,10 +274,22 @@ with history:
     if not versions:
         st.info("No DVC dataset tags are available yet.")
     else:
-        st.dataframe(pd.DataFrame(versions).drop(columns="params", errors="ignore"))
+        st.subheader("Publish a saved version")
+        st.caption("Sync the selected snapshot to Azure and GitHub. Existing tags are preserved.")
         chosen = st.selectbox("Past dataset version", [item["tag"] for item in reversed(versions)])
         record = next(item for item in versions if item["tag"] == chosen)
-        st.json(record.get("params", {}))
+        with st.expander("Cleaning settings"):
+            st.json(record.get("params", {}))
+        if st.button("Push to GitHub and Azure", type="primary"):
+            try:
+                with st.spinner(f"Publishing {chosen}..."):
+                    existing = publish_saved(chosen)
+                status = "already on GitHub" if existing else "pushed to GitHub"
+                st.success(f"{chosen} synced to Azure and {status}. [View GitHub Actions]({github}/actions)")
+            except (RuntimeError, ValueError, OSError):
+                st.error("Could not finish publishing. Check the local DVC cache, Azure access and GitHub sign-in, then retry.")
+        st.subheader("Dataset history")
+        st.dataframe(pd.DataFrame(versions[::-1]).drop(columns="params", errors="ignore"), hide_index=True)
         if st.button("Load this version"):
             try:
                 st.session_state["loaded_tag"] = chosen
