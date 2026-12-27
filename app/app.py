@@ -41,7 +41,7 @@ def plot_hist(values, edges, y_max=None):
     y = alt.Y("rows:Q", title="Flows")
     if y_max:
         y = y.scale(domain=[0, y_max])
-    chart = alt.Chart(histogram(values, edges)).mark_bar(color="#07857b").encode(
+    chart = alt.Chart(histogram(values, edges)).mark_bar(color="#1172c2").encode(
         x=alt.X("from:Q", title=values.name, bin="binned",
                 scale=alt.Scale(domain=[float(edges[0]), float(edges[-1])])),
         x2="to:Q", y=y, tooltip=["from", "to", "rows"],
@@ -57,23 +57,26 @@ versions = list_versions()
 st.html("""
 <style>
 .block-container {padding-top:3.8rem;max-width:1480px}
-[data-testid="stSidebar"] {border-right:1px solid #b4c9cc55}
-[data-testid="stMetric"] {border-bottom:2px solid #159c90;padding:8px 0}
+[data-testid="stSidebar"] {border-right:1px solid #075ba1}
+[data-testid="stMetric"] {border-bottom:2px solid #1172c2;padding:8px 0}
 [data-testid="stMetricValue"] {font-variant-numeric:tabular-nums;font-weight:600}
+[data-testid="stSidebar"] :is(h2,h3) {color:#c8f7ff}
+[data-testid="stMetricValue"] {color:#075da6}
+.stTabs [role="tab"][aria-selected="true"] {color:#065ca6}
 .stTabs [role="tablist"] {gap:1.2rem;overflow-x:auto}
 .stTabs [role="tab"] {height:3.4rem;font-weight:600}
-.flowhead {background:#082a39;color:white;padding:26px 30px;border-radius:14px;
+.flowhead {background:#1172c2;color:white;padding:26px 30px;border-radius:14px;
 display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
-.flowhead small {font:600 12px monospace;letter-spacing:2px;color:#67e3ce}
-.flowhead h1 {font:650 clamp(24px,3vw,42px) sans-serif;letter-spacing:-1px;color:white;padding:8px 0 0}
+.flowhead small {font:600 12px monospace;letter-spacing:2px;color:#ffffff}
+.flowhead h1 {font:650 clamp(24px,3vw,42px) sans-serif;letter-spacing:-1px;color:#c8f7ff;padding:8px 0 0}
 </style>
 <div class="flowhead"><div><small>NIDS &nbsp; / &nbsp; NETWORK FLOW LAB</small>
 <h1>Network intrusion detection</h1></div>
 <svg width="220" height="66" viewBox="0 0 220 66" aria-hidden="true">
-<path stroke="#245363" d="M0 16H220M0 33H220M0 50H220"/>
-<path fill="none" stroke="#62e4ca" stroke-width="3" stroke-linejoin="round"
+<path stroke="#60a6de" d="M0 16H220M0 33H220M0 50H220"/>
+<path fill="none" stroke="#c8f7ff" stroke-width="3" stroke-linejoin="round"
 d="M0 35H26L34 24L43 43L51 35H77L87 6L98 61L108 27L116 35H147L156 19L166 46L174 35H212"/>
-<circle cx="212" cy="35" r="5" fill="#62e4ca"/></svg></div>
+<circle cx="212" cy="35" r="5" fill="#c8f7ff"/></svg></div>
 """)
 with st.sidebar:
     st.subheader("Dataset source")
@@ -121,7 +124,7 @@ with raw:
     bars = alt.Chart(distribution).mark_bar(cornerRadiusEnd=4).encode(
         y=alt.Y("Label:N", sort="-x", title=None, axis=alt.Axis(labelLimit=230)),
         x=alt.X("Flows:Q", title=None, axis=alt.Axis(format="~s")),
-        color=alt.condition(alt.datum.Label == "BENIGN", alt.value("#07857b"), alt.value("#e07845")),
+        color=alt.condition(alt.datum.Label == "BENIGN", alt.value("#1172c2"), alt.value("#ef7439")),
         tooltip=["Label", alt.Tooltip("Flows:Q", format=",")],
     ).properties(height=max(90, 31 * len(distribution)))
     st.altair_chart(bars, width="stretch")
