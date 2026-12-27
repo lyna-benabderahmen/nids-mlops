@@ -1,4 +1,5 @@
 """Explore, transform, version and classify labeled network-flow records."""
+import subprocess
 import hashlib
 import io
 from pathlib import Path
@@ -15,7 +16,7 @@ import yaml
 
 from src.data.preprocess import LABEL, transform
 from src.model import MODEL_PATH, predict, train
-from src.versioning.version_data import DATA, publish_saved, pending_file, retry_publish, list_versions, load_version, run, version_data
+from src.versioning.version_data import DATA, version_ref, request_training, publish_saved, pending_file, retry_publish, list_versions, load_version, run, version_data
 
 st.set_page_config(page_title="Network Intrusion Detection", layout="wide")
 config = yaml.safe_load((ROOT / "params.yaml").read_text(encoding="utf-8"))
@@ -115,6 +116,15 @@ with raw:
     a.metric("Rows", f"{len(base):,}")
     b.metric("Columns", len(base.columns))
     c.metric("Infinite cells", int((safe.isna() & base.notna()).sum().sum()))
+    st.subheader("Traffic by label")
+    distribution = base[LABEL].fillna("Unknown").value_counts().head(10).rename_axis("Label").reset_index(name="Flows")
+    bars = alt.Chart(distribution).mark_bar(cornerRadiusEnd=4).encode(
+        y=alt.Y("Label:N", sort="-x", title=None, axis=alt.Axis(labelLimit=230)),
+        x=alt.X("Flows:Q", title=None, axis=alt.Axis(format="~s")),
+        color=alt.condition(alt.datum.Label == "BENIGN", alt.value("#07857b"), alt.value("#e07845")),
+        tooltip=["Label", alt.Tooltip("Flows:Q", format=",")],
+    ).properties(height=max(90, 31 * len(distribution)))
+    st.altair_chart(bars, width="stretch")
     st.subheader("Flow preview")
     st.dataframe(base.head(20), hide_index=True, height=315)
     st.subheader("Column quality")
@@ -274,20 +284,37 @@ with history:
     if not versions:
         st.info("No DVC dataset tags are available yet.")
     else:
-        st.subheader("Publish a saved version")
-        st.caption("Sync the selected snapshot to Azure and GitHub. Existing tags are preserved.")
-        chosen = st.selectbox("Past dataset version", [item["tag"] for item in reversed(versions)])
-        record = next(item for item in versions if item["tag"] == chosen)
-        with st.expander("Cleaning settings"):
-            st.json(record.get("params", {}))
-        if st.button("Push to GitHub and Azure", type="primary"):
-            try:
-                with st.spinner(f"Publishing {chosen}..."):
-                    existing = publish_saved(chosen)
-                status = "already on GitHub" if existing else "pushed to GitHub"
-                st.success(f"{chosen} synced to Azure and {status}. [View GitHub Actions]({github}/actions)")
-            except (RuntimeError, ValueError, OSError):
-                st.error("Could not finish publishing. Check the local DVC cache, Azure access and GitHub sign-in, then retry.")
+        with st.container(border=True):
+            st.subheader("Publish & train")
+            left, right = st.columns([2, 3], vertical_alignment="center")
+            chosen = left.selectbox("Dataset version", [item["tag"] for item in reversed(versions)])
+            record = next(item for item in versions if item["tag"] == chosen)
+            right.caption("Saved snapshot")
+            right.write(record.get("message", chosen))
+            if record.get("rows"):
+                right.caption(f"{record['rows']:,} flows   /   {record['columns']} columns")
+            with st.expander("Cleaning settings"):
+                st.json(record.get("params", {}))
+            push, actions = st.columns([2, 1])
+            publish = push.button("Push to GitHub and Azure", type="primary", icon=":material/cloud_upload:", width="stretch")
+            actions.link_button("GitHub Actions", f"{github}/actions", width="stretch", icon=":material/open_in_new:")
+            st.caption("Upload the snapshot to Azure, verify its GitHub tag and start training.")
+            if publish:
+                try:
+                    with st.spinner(f"Syncing {chosen} with Azure and GitHub..."):
+                        existing = publish_saved(chosen)
+                except (RuntimeError, ValueError, OSError):
+                    st.error("Sync failed. Check the DVC cache, Azure access and GitHub sign-in before retrying.")
+                else:
+                    st.success(f"{chosen} synced to Azure and GitHub.")
+                    if existing or chosen != version_ref(chosen):
+                        try:
+                            link = request_training(chosen)
+                            st.info(f"Training requested for {chosen}. [Check the run]({link or github + '/actions'})")
+                        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+                            st.warning("Dataset synced. Could not confirm training. Check GitHub Actions before retrying.")
+                    else:
+                        st.info("Tag pushed. Check GitHub Actions for the training run.")
         st.subheader("Dataset history")
         st.dataframe(pd.DataFrame(versions[::-1]).drop(columns="params", errors="ignore"), hide_index=True)
         if st.button("Load this version"):
