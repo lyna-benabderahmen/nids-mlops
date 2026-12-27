@@ -1,0 +1,26 @@
+{
+  "tag": "v1.7",
+  "message": "mean imputation, binary encoding, 4 features, 20% test",
+  "rows": 59610,
+  "columns": 7,
+  "params": {
+    "encoding": "binary",
+    "missing": "mean",
+    "drop_constant": true,
+    "columns": [
+      "Flow Duration",
+      "Fwd Packet Length Max",
+      "Total Length of Bwd Packets",
+      "Total Length of Fwd Packets"
+    ],
+    "neighbors": 5,
+    "scaling": "none",
+    "outliers": "none",
+    "cutoff": 3.0,
+    "test_size": 0.2,
+    "seed": 42,
+    "stratify": true,
+    "source": "v1.0"
+  },
+  "created": "2026-12-27T20:25:50.216116+00:00"
+}
