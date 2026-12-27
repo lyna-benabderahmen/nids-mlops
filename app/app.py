@@ -54,9 +54,9 @@ def invalid_rate(frame):
 
 
 def display_chart(chart):
-    chart = chart.configure(font="Times New Roman").configure_axis(
-        labelFont="Times New Roman", titleFont="Times New Roman"
-    ).configure_legend(labelFont="Times New Roman", titleFont="Times New Roman")
+    chart = chart.configure(font="Montserrat").configure_axis(
+        labelFont="Montserrat", titleFont="Montserrat"
+    ).configure_legend(labelFont="Montserrat", titleFont="Montserrat")
     st.altair_chart(chart, width="stretch")
 
 
@@ -74,8 +74,8 @@ st.html("""
 .stTabs [role="tab"] {height:3.4rem;font-weight:600}
 .flowhead {background:#1172c2;color:white;padding:26px 30px;border-radius:14px;
 display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
-.flowhead small {font:600 14px "Times New Roman", Times, serif;letter-spacing:2px;color:#ffffff}
-.flowhead h1 {font:650 clamp(24px,3vw,42px) "Times New Roman", Times, serif;letter-spacing:0;color:#c8f7ff;padding:8px 0 0}
+.flowhead small {font:600 14px "Montserrat", Arial, sans-serif;letter-spacing:2px;color:#ffffff}
+.flowhead h1 {font:650 clamp(24px,3vw,42px) "Montserrat", Arial, sans-serif;letter-spacing:0;color:#c8f7ff;padding:8px 0 0}
 </style>
 <div class="flowhead"><div><small>NIDS &nbsp; / &nbsp; NETWORK FLOW LAB</small>
 <h1>Network intrusion detection</h1></div>

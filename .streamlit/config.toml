@@ -1,7 +1,7 @@
 [theme]
 base = "light"
-font = "'Times New Roman', Times, serif"
-headingFont = "'Times New Roman', Times, serif"
+font = "Montserrat"
+headingFont = "Montserrat"
 
 primaryColor = "#0965B2"
 backgroundColor = "#FFFFFF"
@@ -19,3 +19,12 @@ secondaryBackgroundColor = "#0A497F"
 textColor = "#FFFFFF"
 linkColor = "#C8F7FF"
 borderColor = "#70AEDF"
+
+[server]
+enableStaticServing = true
+
+[[theme.fontFaces]]
+family = "Montserrat"
+url = "app/static/fonts/Montserrat.ttf"
+weight = "100 900"
+style = "normal"
