@@ -17,10 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       dataset:
-        description: Historical course version (leave blank for current)
+        description: Dataset tag, e.g. v1.5 (blank for current)
         required: false
-        type: choice
-        options: ['', 'v1.0', 'v1.1', 'v1.2', 'v1.3']
+        type: string
   schedule:
     - cron: '0 2 * * *'
       timezone: Africa/Tunis
@@ -44,8 +43,13 @@ jobs:
           VERSION: ${{ inputs.dataset }}
         run: |
           set -eu
-          git fetch origin "refs/tags/course/$VERSION:refs/tags/course/$VERSION"
-          git show "refs/tags/course/$VERSION:data/dataset.csv.dvc" > data/dataset.csv.dvc
+          [[ "$VERSION" =~ ^v[0-9]+[.][0-9]+([.][0-9]+)?$ ]] || exit 1
+          ref="refs/tags/$VERSION"
+          if git ls-remote --exit-code origin "refs/tags/course/$VERSION" >/dev/null; then
+            ref="refs/tags/course/$VERSION"
+          fi
+          git fetch origin "$ref:$ref"
+          git show "$ref:data/dataset.csv.dvc" > data/dataset.csv.dvc
           echo "DATASET_VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:

@@ -67,6 +67,33 @@ def retry_publish():
         return _publish(pending)
 
 
+def request_training(tag):
+    """Dispatch the current workflow for an existing dataset tag."""
+    from urllib.request import Request, urlopen
+
+    if not TAG.fullmatch(tag):
+        raise ValueError("Invalid dataset tag.")
+    origin = run(["git", "remote", "get-url", "origin"]).stdout.strip()
+    repo = origin.removesuffix(".git").removeprefix("https://github.com/").removeprefix("git@github.com:")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+        raise ValueError("Expected a GitHub origin.")
+    auth = subprocess.run(
+        ["git", "credential", "fill"], cwd=ROOT, input=f"url=https://github.com/{repo}.git\n\n",
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+        text=True, capture_output=True, timeout=25,
+    )
+    password = next((line[9:] for line in auth.stdout.splitlines() if line.startswith("password=")), "")
+    if not password:
+        raise RuntimeError("GitHub sign-in required.")
+    request = Request(
+        f"https://api.github.com/repos/{repo}/actions/workflows/train.yml/dispatches",
+        data=json.dumps({"ref": "main", "inputs": {"dataset": tag}}).encode(),
+        headers={"Authorization": "Bearer " + password, "Content-Type": "application/json"},
+    )
+    with urlopen(request, timeout=25) as response:
+        return json.loads(response.read() or b"{}").get("html_url")
+
+
 def publish_saved(tag):
     """Upload the selected snapshot without changing the working dataset."""
     if not TAG.fullmatch(tag):
