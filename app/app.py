@@ -15,7 +15,7 @@ import yaml
 
 from src.data.preprocess import LABEL, transform
 from src.model import MODEL_PATH, predict, train
-from src.versioning.version_data import DATA, list_versions, load_version, run, version_data
+from src.versioning.version_data import DATA, pending_file, retry_publish, list_versions, load_version, run, version_data
 
 st.set_page_config(page_title="Network Intrusion Detection", layout="wide")
 config = yaml.safe_load((ROOT / "params.yaml").read_text(encoding="utf-8"))
@@ -167,12 +167,26 @@ with edit:
         st.info("Create v1.0 first using the README to enable saving.")
     highest = max((int(item["tag"].split(".")[1]) for item in versions if item["tag"].startswith("v1.")), default=0)
     tag = st.text_input("Version tag", value=f"v1.{highest + 1}", key=f"tag-{highest}")
-    message = st.text_input("Commit message", value="Save cleaned flow dataset")
-    if st.button("Save as new version", disabled=cleaned.empty or not any(item["tag"] == "v1.0" for item in versions)):
+    features = sum(col not in {LABEL, "target", "split"} and not col.startswith("target_") for col in cleaned)
+    message = st.text_input("Commit message", value=f"{missing} imputation, {encoding} encoding, {features} features, {cfg['test_size']:.0%} test")
+    github = run(["git", "remote", "get-url", "origin"], check=False).stdout.strip().removesuffix(".git").replace("git@github.com:", "https://github.com/")
+    if saved := st.session_state.pop("published_tag", None):
+        st.success(f"{saved} published to Azure and GitHub. [View tag]({github}/tree/{saved})  |  [Check training]({github}/actions)")
+    pending = pending_file().exists()
+    if pending:
+        st.warning("A dataset is waiting for GitHub publication.")
+        if st.button("Retry GitHub push"):
+            try:
+                st.session_state["published_tag"] = retry_publish()
+                st.rerun()
+            except (RuntimeError, ValueError, OSError) as exc:
+                st.error(str(exc))
+    st.caption("Saving uploads the dataset to Azure and pushes main and the version tag to GitHub Actions.")
+    if st.button("Save as new version", disabled=pending or cleaned.empty or not any(item["tag"] == "v1.0" for item in versions)):
         try:
             record = version_data(cleaned, tag.strip(), message.strip(), {**cfg, "source": source})
-            versions = list_versions()
-            st.success(f"Saved {record['tag']} to Git and DVC.")
+            st.session_state["published_tag"] = record["tag"]
+            st.rerun()
         except (RuntimeError, ValueError, OSError) as exc:
             st.error(str(exc))
 
@@ -246,7 +260,7 @@ with history:
                 st.error(str(exc))
         if st.session_state.get("loaded_tag") == chosen:
             past = tagged_data(chosen)
-            st.write(f"{len(past):,} rows · {len(past.columns)} columns")
+            st.write(f"{len(past):,} rows  |  {len(past.columns)} columns")
             st.dataframe(past.head(20))
             st.download_button("Download this version", past.to_csv(index=False), f"{chosen}.csv", "text/csv")
 

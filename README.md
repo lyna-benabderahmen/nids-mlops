@@ -59,7 +59,7 @@ Use the tracked base dataset and keep the default feature selection for this dem
 | v1.2 | binary | mean | 0.30 |
 | v1.3 | ordinal | zero | 0.20 |
 
-For each row, choose the settings, enter the tag and a descriptive commit message, then click **Save as new version**. The app writes the CSV to DVC and pushes it to the configured data remote. It commits the pointer and JSON parameter record in Git and adds an annotated tag. In a fresh copy without a Git identity, configure one before saving. To publish later, push your Git branch and tags to your authorized Git remote separately.
+For each row, choose the settings, enter the tag and a descriptive commit message, then click **Save as new version**. The app uploads the CSV to Azure through DVC, then pushes the pointer and version JSON on main together with the annotated tag to GitHub. Start with main synced to origin and a configured Git identity. If GitHub fails after upload, click **Retry GitHub push**. GitHub Actions trains on the branch and tag. To replay v1.0 through v1.3, select **Train on push > Run workflow** on main and choose the course version. This uses the historical DVC pointer with today's training code.
 
 ## 5. View experiments and serve predictions
 

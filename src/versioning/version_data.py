@@ -1,5 +1,7 @@
 """Record datasets in DVC and their parameters in annotated Git tags."""
 import datetime
+import os
+from contextlib import contextmanager
 import json
 import re
 import subprocess
@@ -17,7 +19,7 @@ TAG = re.compile(r"v[0-9]+\.[0-9]+(?:\.[0-9]+)?")
 def run(cmd, check=True):
     if cmd[0] == "dvc":
         cmd = [sys.executable, "-m", "dvc", *cmd[1:]]
-    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    result = subprocess.run(cmd, cwd=ROOT, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and result.returncode:
         raise RuntimeError(f"{' '.join(cmd)}\n{result.stderr or result.stdout}")
     return result
@@ -28,16 +30,54 @@ def version_data(df, tag, message, params):
         raise ValueError("Use a version such as v1.1 and enter a commit message.")
     if df.empty or "Label" not in df or df["Label"].isna().any():
         raise ValueError("A version needs rows with valid Label values.")
-    git_dir = Path(run(["git", "rev-parse", "--absolute-git-dir"]).stdout.strip())
-    lock = git_dir / "dataset-version.lock"
+    with dataset_lock() as pending:
+        if pending.exists():
+            raise RuntimeError("Retry the pending GitHub push before saving another version.")
+        if run(["git", "branch", "--show-current"]).stdout.strip() != "main":
+            raise RuntimeError("Switch to main before publishing.")
+        remote = run(["git", "ls-remote", "--refs", "origin", "refs/heads/main", f"refs/tags/{tag}"])
+        if remote.stdout.split() != [run(["git", "rev-parse", "HEAD"]).stdout.strip(), "refs/heads/main"]:
+            raise RuntimeError("Sync main with GitHub and choose an unused version tag.")
+        record = _record_version(df, tag, message, params)
+        pending.write_text(tag, encoding="ascii")
+        _publish(pending)
+        return record
+
+
+def pending_file():
+    return Path(run(["git", "rev-parse", "--absolute-git-dir"]).stdout.strip()) / "dataset-publish-pending"
+
+
+@contextmanager
+def dataset_lock():
+    pending = pending_file()
+    lock = pending.with_suffix(".lock")
     try:
         lock.touch(exist_ok=False)
     except FileExistsError as exc:
         raise RuntimeError("Another dataset version is being saved.") from exc
     try:
-        return _record_version(df, tag, message, params)
+        yield pending
     finally:
         lock.unlink()
+
+
+def retry_publish():
+    with dataset_lock() as pending:
+        return _publish(pending)
+
+
+def _publish(pending):
+    tag = pending.read_text(encoding="ascii")
+    if not TAG.fullmatch(tag):
+        raise ValueError("Invalid pending dataset tag.")
+    ref = f"refs/tags/{tag}"
+    commit = run(["git", "rev-parse", "--verify", ref + "^{commit}"]).stdout.strip()
+    result = run(["git", "push", "--atomic", "origin", f"{commit}:refs/heads/main", f"{ref}:{ref}"], check=False)
+    if result.returncode:
+        raise RuntimeError(f"{tag} is saved locally and in Azure. Check GitHub access and main, then retry the push.")
+    pending.unlink()
+    return tag
 
 
 def _record_version(df, tag, message, params):
@@ -53,8 +93,9 @@ def _record_version(df, tag, message, params):
     }
     meta.parent.mkdir(exist_ok=True)
     # Keep a disk backup while the new data is staged and uploaded.
-    prior = run(["git", "rev-parse", "HEAD"]).stdout.strip()
     backup = DATA.with_suffix(".previous")
+    if backup.exists():
+        raise RuntimeError("Recover data/dataset.previous before saving again.")
     if DATA.exists():
         DATA.replace(backup)
     prior = run(["git", "rev-parse", "HEAD"]).stdout.strip()
@@ -62,9 +103,9 @@ def _record_version(df, tag, message, params):
         df.to_csv(DATA, index=False)
         meta.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         run(["dvc", "add", "data/dataset.csv"])
-        run(["dvc", "push", "data/dataset.csv.dvc"])
+        run(["dvc", "push", "-r", "storagelyna", "data/dataset.csv.dvc"])
         run(["git", "add", "--", *paths])
-        run(["git", "commit", "--only", "-m", f"{tag}: {message}", "--", *paths])
+        run(["git", "commit", "--only", "-m", f"Dataset {tag}: {message}", "--", *paths])
         run(["git", "tag", "-a", tag, "-m", message])
     except Exception:
         run(["git", "reset", "--soft", prior], check=False)
@@ -107,7 +148,13 @@ def load_version(tag):
     with TemporaryDirectory() as tmp:
         output = Path(tmp) / "dataset.csv"
         command = ["dvc", "get", ".", "data/dataset.csv", "--rev", version_ref(tag), "-o", str(output)]
-        local = run([*command, "--remote", "localremote"], check=False)
+        local_command = [*command, "--remote", "localremote"]
+        local_url = run(["dvc", "config", "remote.localremote.url"], check=False)
+        if local_url.returncode == 0:
+            # Resolve against the live repository before DVC opens the historical revision.
+            local_path = (ROOT / ".dvc" / local_url.stdout.strip()).resolve()
+            local_command.extend(["--remote-config", f"url={local_path}"])
+        local = run(local_command, check=False)
         if local.returncode:
             # Tags created before Azure was configured need the current remote definition.
             config = ROOT / ".dvc" / "config.local"
