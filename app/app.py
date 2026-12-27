@@ -46,11 +46,18 @@ def plot_hist(values, edges, y_max=None):
                 scale=alt.Scale(domain=[float(edges[0]), float(edges[-1])])),
         x2="to:Q", y=y, tooltip=["from", "to", "rows"],
     )
-    st.altair_chart(chart, width="stretch")
+    display_chart(chart)
 
 
 def invalid_rate(frame):
     return float(frame.isna().to_numpy().mean()) if frame.size else 0.0
+
+
+def display_chart(chart):
+    chart = chart.configure(font="Times New Roman").configure_axis(
+        labelFont="Times New Roman", titleFont="Times New Roman"
+    ).configure_legend(labelFont="Times New Roman", titleFont="Times New Roman")
+    st.altair_chart(chart, width="stretch")
 
 
 versions = list_versions()
@@ -67,8 +74,8 @@ st.html("""
 .stTabs [role="tab"] {height:3.4rem;font-weight:600}
 .flowhead {background:#1172c2;color:white;padding:26px 30px;border-radius:14px;
 display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px}
-.flowhead small {font:600 12px monospace;letter-spacing:2px;color:#ffffff}
-.flowhead h1 {font:650 clamp(24px,3vw,42px) sans-serif;letter-spacing:-1px;color:#c8f7ff;padding:8px 0 0}
+.flowhead small {font:600 14px "Times New Roman", Times, serif;letter-spacing:2px;color:#ffffff}
+.flowhead h1 {font:650 clamp(24px,3vw,42px) "Times New Roman", Times, serif;letter-spacing:0;color:#c8f7ff;padding:8px 0 0}
 </style>
 <div class="flowhead"><div><small>NIDS &nbsp; / &nbsp; NETWORK FLOW LAB</small>
 <h1>Network intrusion detection</h1></div>
@@ -127,7 +134,7 @@ with raw:
         color=alt.condition(alt.datum.Label == "BENIGN", alt.value("#1172c2"), alt.value("#ef7439")),
         tooltip=["Label", alt.Tooltip("Flows:Q", format=",")],
     ).properties(height=max(90, 31 * len(distribution)))
-    st.altair_chart(bars, width="stretch")
+    display_chart(bars)
     st.subheader("Flow preview")
     st.dataframe(base.head(20), hide_index=True, height=315)
     st.subheader("Column quality")
@@ -155,7 +162,7 @@ with viz:
                 color=alt.Color("Correlation:Q", scale=alt.Scale(domain=[-1, 1], scheme="redblue")),
                 tooltip=["Feature", "Compared with", "Correlation"],
             )
-            st.altair_chart(chart, width="stretch")
+            display_chart(chart)
             pairs = corr.where(np.triu(np.ones(corr.shape, dtype=bool), 1)).stack()
             if pairs.empty:
                 st.caption("The selected columns have no measurable pairwise correlation.")
