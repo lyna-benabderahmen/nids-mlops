@@ -1,8 +1,13 @@
-name: Train NIDS
+name: Train on push
+run-name: ${{ inputs.dataset && format('Replay dataset {0}', inputs.dataset) || github.event.head_commit.message || 'Train on push' }}
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
     paths:
+      - 'versions/v*.json'
+      - params.yaml
       - data/dataset.csv.dvc
       - train_one_model.py
       - src/data/preprocess.py
@@ -10,6 +15,12 @@ on:
       - .dvc/config
       - .github/workflows/train.yml
   workflow_dispatch:
+    inputs:
+      dataset:
+        description: Historical course version (leave blank for current)
+        required: false
+        type: choice
+        options: ['', 'v1.0', 'v1.1', 'v1.2', 'v1.3']
   schedule:
     - cron: '0 2 * * *'
       timezone: Africa/Tunis
@@ -27,6 +38,15 @@ jobs:
       OMP_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Restore historical course pointer
+        if: inputs.dataset
+        env:
+          VERSION: ${{ inputs.dataset }}
+        run: |
+          set -eu
+          git fetch origin "refs/tags/course/$VERSION:refs/tags/course/$VERSION"
+          git show "refs/tags/course/$VERSION:data/dataset.csv.dvc" > data/dataset.csv.dvc
+          echo "DATASET_VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -43,4 +63,7 @@ jobs:
           fi
           python -m dvc pull -r storagelyna data/dataset.csv.dvc
       - name: Train and report accuracy
-        run: python train_one_model.py
+        run: |
+          set -eo pipefail
+          python train_one_model.py | tee metrics.txt
+          sed 's/^/    /' metrics.txt >> "$GITHUB_STEP_SUMMARY"

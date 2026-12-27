@@ -1,6 +1,7 @@
 """Train the CI decision tree on the dataset named by the checked-out DVC pointer."""
 
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -51,6 +52,7 @@ def main():
     records = sorted((ROOT / "versions").glob("v*.json"), key=lambda path: tuple(
         int(part) for part in path.stem[1:].split(".")))
     version = ", ".join(tags) if tags else (records[-1].stem if records else "unlabelled")
+    version = os.environ.get("DATASET_VERSION") or version
     print(f"Dataset version {version} | DVC MD5 {digest}")
     print(f"Training rows {mask.sum():,} | held-out rows {(~mask).sum():,}")
     print(f"Accuracy {accuracy_score(labels[~mask], predictions):.6f}")
