@@ -1,0 +1,21 @@
+{
+  "tag": "v1.8",
+  "message": "median imputation, binary encoding, 69 features, 25% test",
+  "rows": 59610,
+  "columns": 72,
+  "params": {
+    "encoding": "binary",
+    "missing": "median",
+    "drop_constant": true,
+    "columns": null,
+    "neighbors": 5,
+    "scaling": "none",
+    "outliers": "none",
+    "cutoff": 3.0,
+    "test_size": 0.25,
+    "seed": 42,
+    "stratify": true,
+    "source": "v1.0"
+  },
+  "created": "2026-12-28T08:56:36.779629+00:00"
+}
